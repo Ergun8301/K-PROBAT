@@ -161,7 +161,7 @@ jobs:
           # Liens légaux dans le pied de page des pages principales
           for p in / /mentions-legales /confidentialite; do
             body=$(curl -sS --max-time 20 "$URL$p" || true)
-            if printf '%s' "$body" | grep -q 'href="mentions-legales.html"' && printf '%s' "$body" | grep -q 'href="confidentialite.html"'; then line="✓ liens légaux présents sur $p"; else ok=0; line="✗ liens légaux absents sur $p"; fi
+            if printf '%s' "$body" | grep -q 'href="/mentions-legales"' && printf '%s' "$body" | grep -q 'href="/confidentialite"'; then line="✓ liens légaux présents sur $p"; else ok=0; line="✗ liens légaux absents sur $p"; fi
             echo "$line"; out="$out%0A$line"
           done
           # Page pilier « béton cellulaire » : elle doit être dans le sitemap,
@@ -186,9 +186,9 @@ jobs:
             dire(faq && Array.isArray(faq.mainEntity) && faq.mainEntity.length >= 6
                  && faq.mainEntity.every(q => q.name && q.acceptedAnswer && q.acceptedAnswer.text),
                  "JSON-LD FAQPage valide (" + (faq ? faq.mainEntity.length : 0) + " questions, 6 minimum)");
-            const villes = new Set([...pil.matchAll(/href="(maconnerie-[a-z-]+\.html)"/g)].map(m => m[1]));
+            const villes = new Set([...pil.matchAll(/href="\/(maconnerie-[a-z-]+)"/g)].map(m => m[1]));
             dire(villes.size === 12, "liens vers les pages communes : " + villes.size + "/12");
-            dire(acc.includes("maconnerie-beton-cellulaire-siporex-ytong.html"),
+            dire(acc.includes("href=\"/maconnerie-beton-cellulaire-siporex-ytong\""),
                  "accueil : lien vers la page pilier");
             const interdits = pil.match(/certifi|agr\u00e9\u00e9|labellis|officiel/i);
             dire(!interdits, "vocabulaire : aucun terme interdit sur la page pilier");

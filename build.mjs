@@ -125,6 +125,14 @@ const avecCookies = html => {
 };
 if (!signature.includes(LIEN_CONFIDENTIALITE)) errors.push('src/partials/signature.html : lien « Confidentialité » introuvable (le lien « Gérer les cookies » s\'insère juste après)');
 
+// Liens internes en adresses propres. Les sources écrivent « page.html » ;
+// le site, lui, sert « /page » (Cloudflare redirige les .html en 308). Pour que
+// Google et les visiteurs ne passent jamais par une redirection, chaque lien
+// interne est réécrit : « index.html » → « / », « x.html#ancre » → « /x#ancre ».
+// Appliqué APRÈS avecCookies (qui repère le lien Confidentialité tel quel).
+const liensPropres = html => html.replace(/href="([a-z0-9-]+)\.html(#[^"]*)?"/gi,
+  (_, nom, ancre = '') => `href="${nom === 'index' ? '/' : '/' + nom}${ancre}"`);
+
 // Assemble une page : jetons communs (signature, JSON-LD, fil d'Ariane,
 // adresse du site) + en-tête « fichier généré ». `nom` sert au fil d'Ariane et
 // aux messages d'erreur ; `chemin` est l'URL propre de la page.
@@ -149,7 +157,7 @@ function assemble(source, brut, nom, chemin) {
     .replace(/\{\{PARTAGE_IMG\}\}/g, () => CONTENU.partage.img)
     .replace(/\{\{PARTAGE_ALT\}\}/g, () => CONTENU.partage.alt.replace(/&/g, '&amp;').replace(/"/g, '&quot;'))
     .replace(/\{\{SITE_URL\}\}/g, SITE_URL);
-  html = avecCookies(html);
+  html = liensPropres(avecCookies(html));
   const left = [...new Set([...html.matchAll(/\{\{[A-Z_]+\}\}/g)].map(m => m[0]))];
   if (left.length) errors.push(`${source} : jeton(s) non résolu(s) : ${left.join(', ')}`);
   return html.replace(/^<!DOCTYPE html>\s*/i, `<!DOCTYPE html>\n<!-- Fichier GÉNÉRÉ par build.mjs à partir de ${source} — ne pas modifier ici : modifiez la source, puis relancez node build.mjs -->\n`);
@@ -184,6 +192,12 @@ const allPages = [...pages, ...villePages];
 
 cpSync(join(SRC, 'assets'), join(OUT, 'assets'), { recursive: true });
 if (GA4_ID) cpSync(join(SRC, 'modules', 'cookies-ga4'), join(OUT, 'assets', 'cookies'), { recursive: true });
+if (GA4_ID) { const js = join(OUT, 'assets', 'cookies', 'cookies-ga4.js'); writeFileSync(js, liensPropres(readFileSync(js, 'utf8'))); }
+// Contrôle : plus aucun lien interne en .html dans les pages publiées.
+for (const f of [...pages, ...villePages]) {
+  const reste = readFileSync(join(OUT, f), 'utf8').match(/href="[a-z0-9-]+\.html[^"]*"/gi);
+  if (reste) errors.push(`site/${f} : lien interne en .html (redirection) : ${[...new Set(reste)].join(', ')}`);
+}
 if (existsSync(join(SRC, ADMIN))) writeFileSync(join(OUT, ADMIN), readFileSync(join(SRC, ADMIN), 'utf8'));
 
 // Fichiers texte : robots.txt, llms.txt, _headers (adresse du site injectée).
@@ -208,7 +222,7 @@ fail();
 for (const p of allPages) {
   const html = readFileSync(join(OUT, p), 'utf8');
   for (const [u] of html.matchAll(URL_RE)) if (foreign(hostOf(u))) errors.push(`site/${p} : URL absolue étrangère à siteUrl : ${u}`);
-  for (const k of ['rel="canonical"', 'property="og:url"', 'property="og:image"', 'name="twitter:image"', 'class="ipx-sig"', 'href="mentions-legales.html"', 'href="confidentialite.html"'])
+  for (const k of ['rel="canonical"', 'property="og:url"', 'property="og:image"', 'name="twitter:image"', 'class="ipx-sig"', 'href="/mentions-legales"', 'href="/confidentialite"'])
     if (!html.includes(k)) errors.push(`site/${p} : élément attendu absent (${k})`);
   if ((html.match(/class="ipx-sig"/g) || []).length !== 1) errors.push(`site/${p} : la signature doit apparaître exactement une fois`);
   // JSON-LD : chaque bloc doit être du JSON valide ; LocalBusiness partout, fil d'Ariane sur les pages internes.
